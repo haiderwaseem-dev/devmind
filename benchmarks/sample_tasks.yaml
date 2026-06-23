@@ -1,0 +1,39 @@
+# Sample benchmark suite. Run with:
+#   devmind benchmark benchmarks/sample_tasks.yaml
+#
+# Each task is run through every prompt strategy automatically.
+# "source" is only used for testwriter tasks (the function tests run against).
+
+tasks:
+  - type: codegen
+    language: python
+    input: "Write a function that merges two sorted lists into one sorted list without using the built-in sort function."
+
+  - type: codegen
+    language: python
+    input: "Write a function that checks whether a given string of brackets ( ) [ ] { } is balanced."
+
+  - type: review
+    language: python
+    input: |
+      def get_user(users, id):
+          for u in users:
+              if u['id'] == id:
+                  return u
+
+  - type: testwriter
+    language: python
+    input: |
+      def divide(a, b):
+          return a / b
+    source: |
+      def divide(a, b):
+          return a / b
+
+  - type: docwriter
+    language: python
+    input: |
+      def fib(n):
+          if n <= 1:
+              return n
+          return fib(n-1) + fib(n-2)

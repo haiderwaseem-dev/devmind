@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DevMind benchmark report</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #fafafa; --card: #ffffff; --border: #e3e1da; --text: #2c2c2a;
+    --text-secondary: #5f5e5a; --accent: #3C3489; --good: #0F6E56; --bad: #993C1D;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); margin: 0; padding: 40px 24px;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 24px; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { color: var(--text-secondary); margin-bottom: 32px; font-size: 14px; }
+  .stat-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 32px;
+  }
+  .stat-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .stat-card .label { font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+  .stat-card .value { font-size: 22px; font-weight: 600; }
+  .section { margin-bottom: 36px; }
+  .section h2 { font-size: 17px; font-weight: 600; margin-bottom: 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 20px; margin-bottom: 16px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-secondary); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.02em; }
+  tr:last-child td { border-bottom: none; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 100px; font-size: 11px; font-weight: 500; }
+  .badge-good { background: #E1F5EE; color: var(--good); }
+  .badge-bad { background: #FAECE7; color: var(--bad); }
+  canvas { max-height: 280px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DevMind benchmark report</h1>
+  <div class="subtitle">AI-assisted development workflow — prompt strategy &amp; module evaluation</div>
+
+  <div class="stat-grid">
+    <div class="stat-card"><div class="label">Total calls</div><div class="value">{{ total_calls }}</div></div>
+    <div class="stat-card"><div class="label">Avg quality</div><div class="value">{{ overall_avg_quality or "—" }}/10</div></div>
+    <div class="stat-card"><div class="label">Total cost</div><div class="value">${{ total_cost }}</div></div>
+    <div class="stat-card"><div class="label">Errors</div><div class="value">{{ total_errors }}</div></div>
+  </div>
+
+  <div class="section">
+    <h2>Prompt strategy comparison</h2>
+    <div class="card">
+      <div class="charts">
+        <div><canvas id="qualityChart"></canvas></div>
+        <div><canvas id="costChart"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <tr><th>Strategy</th><th>Runs</th><th>Avg quality</th><th>Avg latency</th><th>Avg tokens</th><th>Avg cost</th><th>Errors</th></tr>
+        {% for s in by_strategy %}
+        <tr>
+          <td>{{ s.strategy }}</td>
+          <td>{{ s.count }}</td>
+          <td>{{ s.avg_quality or "—" }}</td>
+          <td>{{ s.avg_latency_ms or "—" }}ms</td>
+          <td>{{ s.avg_tokens or "—" }}</td>
+          <td>${{ s.avg_cost_usd or "—" }}</td>
+          <td>{% if s.error_count %}<span class="badge badge-bad">{{ s.error_count }}</span>{% else %}<span class="badge badge-good">0</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>By task type</h2>
+    <div class="card">
+      <table>
+        <tr><th>Task type</th><th>Runs</th><th>Avg quality</th><th>Avg latency</th><th>Avg cost</th></tr>
+        {% for t in by_task_type %}
+        <tr>
+          <td>{{ t.task_type }}</td>
+          <td>{{ t.count }}</td>
+          <td>{{ t.avg_quality or "—" }}</td>
+          <td>{{ t.avg_latency_ms or "—" }}ms</td>
+          <td>${{ t.avg_cost_usd or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Recent runs</h2>
+    <div class="card">
+      <table>
+        <tr><th>Task</th><th>Strategy</th><th>Quality</th><th>Latency</th><th>Cost</th></tr>
+        {% for r in rows[:30] %}
+        <tr>
+          <td>{{ r.task_type }}</td>
+          <td>{{ r.prompt_strategy }}</td>
+          <td>{{ r.quality_score or "—" }}</td>
+          <td>{{ r.latency_ms and r.latency_ms|round(0)|int or "—" }}ms</td>
+          <td>{% if r.cost_usd %}${{ "%.5f"|format(r.cost_usd) }}{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const data = {{ chart_data|safe }};
+new Chart(document.getElementById('qualityChart'), {
+  type: 'bar',
+  data: { labels: data.strategy_labels, datasets: [{ label: 'Avg quality (1-10)', data: data.strategy_quality, backgroundColor: '#7F77DD' }] },
+  options: { responsive: true, plugins: { title: { display: true, text: 'Quality by strategy' } }, scales: { y: { beginAtZero: true, max: 10 } } }
+});
+new Chart(document.getElementById('costChart'), {
+  type: 'bar',
+  data: { labels: data.strategy_labels, datasets: [{ label: 'Avg cost ($)', data: data.strategy_cost, backgroundColor: '#1D9E75' }] },
+  options: { responsive: true, plugins: { title: { display: true, text: 'Cost by strategy' } }, scales: { y: { beginAtZero: true } } }
+});
+</script>
+</body>
+</html>
